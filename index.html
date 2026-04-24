@@ -19,8 +19,8 @@
         
         body {
             font-family: 'Heebo', sans-serif;
-            background-color: #0f172a; /* slate-900 */
-            color: #e2e8f0; /* slate-200 */
+            background-color: #0f172a;
+            color: #e2e8f0;
             margin: 0;
             overflow-x: hidden;
         }
@@ -29,8 +29,13 @@
             height: 100%;
             width: 100%;
             background: #0f172a;
-            border-radius: 0.5rem;
             z-index: 1;
+            transition: filter 1s ease;
+        }
+
+        /* Chess Board effect applied to map during story */
+        .map-chess-mode {
+            filter: contrast(1.2) saturate(0.8) sepia(0.3) hue-rotate(180deg);
         }
 
         /* Custom Map Tooltips & Popups */
@@ -39,22 +44,29 @@
             color: #f8fafc;
             border: 1px solid #334155;
             border-radius: 8px;
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.8);
             direction: rtl;
             text-align: right;
             font-family: 'Heebo', sans-serif;
         }
-        .leaflet-popup-tip {
-            background: #1e293b;
-            border: 1px solid #334155;
-        }
-        .leaflet-popup-close-button {
-            color: #94a3b8 !important;
-            left: 0 !important;
-            right: auto !important;
-        }
+        .leaflet-popup-tip { background: #1e293b; border: 1px solid #334155; }
+        .leaflet-popup-close-button { color: #94a3b8 !important; left: 0 !important; right: auto !important; }
 
-        /* Custom Markers */
+        /* Chess Piece Markers - 3D effect */
+        .chess-piece {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8), -1px -1px 0 rgba(255,255,255,0.3);
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform-origin: bottom center;
+        }
+        .chess-piece.red-piece { color: #ef4444; text-shadow: 0 4px 6px rgba(0,0,0,0.9), 0 0 15px rgba(239, 68, 68, 0.6); }
+        .chess-piece.blue-piece { color: #3b82f6; text-shadow: 0 4px 6px rgba(0,0,0,0.9), 0 0 15px rgba(59, 130, 246, 0.6); }
+
+        /* Standard Custom Markers */
         .custom-marker {
             display: flex;
             align-items: center;
@@ -67,27 +79,45 @@
             font-size: 14px;
         }
         
-        .pulse-animation {
-            animation: pulse 2s infinite;
-        }
+        .pulse-animation { animation: pulse 2s infinite; }
+        .pulse-fast { animation: pulse 1s infinite; }
+        .bounce-animation { animation: bounce 2s infinite; }
 
         @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-            70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+            0% { box-shadow: 0 0 0 0 rgba(var(--pulse-color, 239, 68, 68), 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(var(--pulse-color, 239, 68, 68), 0); }
+            100% { box-shadow: 0 0 0 0 rgba(var(--pulse-color, 239, 68, 68), 0); }
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
         }
 
+        /* Lightning effect */
+        .lightning-line {
+            stroke: #fbbf24;
+            stroke-width: 4;
+            stroke-dasharray: 10, 15;
+            animation: dash 0.5s linear infinite, glow 1s ease-in-out infinite alternate;
+        }
+        @keyframes dash { to { stroke-dashoffset: -25; } }
+        @keyframes glow {
+            from { filter: drop-shadow(0 0 2px #fbbf24); }
+            to { filter: drop-shadow(0 0 8px #f59e0b); }
+        }
+
+        /* Checkmate Overlay */
+        #checkmate-overlay {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 1s ease;
+        }
+        #checkmate-overlay.show { opacity: 1; }
+
         /* Scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #0f172a;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #334155;
-            border-radius: 3px;
-        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
     </style>
 </head>
 <body class="h-screen w-full overflow-hidden flex bg-slate-900">
@@ -95,254 +125,342 @@
     <!-- Mobile Overlay Backdrop -->
     <div id="overlay" class="md:hidden fixed inset-0 bg-black/60 z-[1999] hidden transition-opacity duration-300 opacity-0 backdrop-blur-sm"></div>
 
-    <!-- Sidebar Panel -->
+    <!-- Image Modal -->
+    <div id="imageModal" class="fixed inset-0 bg-black/95 z-[4000] hidden flex-col justify-center items-center opacity-0 transition-opacity duration-300 backdrop-blur-md">
+        <button onclick="closeImage()" class="absolute top-4 right-4 md:top-6 md:right-6 text-white hover:text-red-400 bg-slate-800/50 hover:bg-slate-800 p-3 rounded-full transition-all text-xl w-12 h-12 flex items-center justify-center border border-slate-600">
+            <i class="fa-solid fa-times"></i>
+        </button>
+        <img src="https://firebasestorage.googleapis.com/v0/b/tashtiot-project.appspot.com/o/images%2Funnamed%20(5).png?alt=media&token=3f2aaa7f-8fa8-4e97-8743-d259cf1a6a97" 
+             alt="תרשים המהלך" 
+             class="max-w-[95vw] max-h-[90vh] object-contain rounded-lg shadow-2xl border border-slate-700">
+    </div>
+
+    <!-- Checkmate Overlay -->
+    <div id="checkmate-overlay" class="fixed inset-0 z-[1500] flex justify-center items-center bg-black/50 backdrop-blur-sm">
+        <h1 class="text-6xl md:text-9xl font-black text-transparent bg-clip-text bg-gradient-to-b from-red-500 to-red-900 drop-shadow-[0_10px_10px_rgba(0,0,0,0.8)] tracking-widest transform -rotate-12 scale-150 border-y-4 border-red-600 py-4 px-8 bg-black/40">
+            CHECKMATE
+        </h1>
+    </div>
+
+    <!-- Sidebar Panel (Standard Mode) -->
     <div id="sidebar" class="fixed inset-y-0 right-0 z-[2000] w-[85%] max-w-sm transform translate-x-full md:translate-x-0 md:relative md:w-1/3 lg:w-1/4 h-full bg-slate-800 p-6 overflow-y-auto border-l border-slate-700 flex flex-col shadow-2xl transition-transform duration-300 ease-in-out">
-        
         <button id="closeSidebar" class="md:hidden absolute top-4 left-4 text-slate-400 hover:text-white bg-slate-700 hover:bg-slate-600 transition-colors p-2 rounded-full w-8 h-8 flex items-center justify-center">
             <i class="fa-solid fa-times"></i>
         </button>
-        
         <div class="mb-6 mt-4 md:mt-0">
             <h1 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-l from-blue-400 to-emerald-400 mb-2 leading-tight">
                 מלכודת השחמט הגיאופוליטית
             </h1>
             <p class="text-slate-400 text-sm">ניתוח המהלך הכלכלי-אסטרטגי של ארה"ב מול איראן וסין.</p>
         </div>
-
-        <!-- Section 1 -->
-        <div class="mb-6 bg-slate-700/50 rounded-lg p-4 border border-slate-600">
-            <h2 class="text-xl font-bold text-red-400 mb-2 flex items-center gap-2">
-                <i class="fa-solid fa-anchor"></i> הפיתיון והפסיכולוגיה
-            </h2>
-            <p class="text-sm text-slate-300 leading-relaxed">
-                איראן הכריזה על חסימת מצר הורמוז מתוך מחשבה שזהו "הקלף המנצח" שלה. במקום להילחץ, ארה"ב משכה אותה לחסום את המצר, ואז הציבה <strong>מצור הרמטי מזרחית להורמוז</strong>. איראן ביזבזה את נשק ההרתעה המרכזי שלה.
-            </p>
-        </div>
-
-        <!-- Section 2 -->
-        <div class="mb-6 bg-slate-700/50 rounded-lg p-4 border border-slate-600">
-            <h2 class="text-xl font-bold text-amber-400 mb-2 flex items-center gap-2">
-                <i class="fa-solid fa-chess-knight"></i> שחמט לסין
-            </h2>
-            <p class="text-sm text-slate-300 leading-relaxed">
-                המסר של טראמפ לנשיא שי ג'ינפינג: לסין אין נפט משלה. אי אפשר להשיג הגמוניה או לפלוש לטייוואן בלי אנרגיה. ארה"ב הפעילה את <strong>נשק ה-OFAC</strong> לחנק כלכלי - אף טיפת נפט לא תגיע לסין ללא אישור.
-            </p>
-        </div>
-
-        <!-- Section 3 -->
         <div class="flex-grow">
             <h2 class="text-lg font-bold text-slate-200 mb-3 border-b border-slate-600 pb-2">
                 סטטוס 10 ענקיות הנפט
             </h2>
-            <ul class="text-sm space-y-3" id="country-list">
-                <!-- Populated by JS -->
-            </ul>
-        </div>
-        
-        <div class="mt-4 pt-4 border-t border-slate-700 text-xs text-slate-500 text-center">
-            לחץ על המדינות והנתיבים במפה לפרטים נוספים
+            <ul class="text-sm space-y-3" id="country-list"></ul>
         </div>
     </div>
 
     <!-- Map Container -->
     <div class="flex-1 h-full relative">
-        <!-- Mobile Toggle Button -->
+        
+        <!-- Top Controls (New Action Buttons) -->
+        <div class="absolute top-4 left-4 sm:top-6 sm:left-6 z-[1000] flex flex-col gap-3">
+            <button onclick="openImage()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-3 rounded-lg shadow-[0_0_15px_rgba(79,70,229,0.5)] border border-indigo-400 font-bold flex items-center gap-2 transition-all transform hover:scale-105">
+                <i class="fa-solid fa-project-diagram"></i> תרשים המהלך
+            </button>
+            <button id="startStoryBtn" onclick="toggleStoryMode()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 rounded-lg shadow-[0_0_15px_rgba(16,185,129,0.5)] border border-emerald-400 font-bold flex items-center gap-2 transition-all transform hover:scale-105">
+                <i class="fa-solid fa-chess-knight"></i> תסריט שחמט מונפש
+            </button>
+        </div>
+
+        <!-- Mobile Sidebar Toggle -->
         <button id="openSidebar" class="md:hidden absolute top-4 right-4 z-[1000] bg-slate-800/95 text-white px-4 py-2 rounded-full shadow-xl border border-slate-600 backdrop-blur-sm flex items-center gap-2 text-sm font-bold">
-            <i class="fa-solid fa-bars"></i> ניתוח המהלך
+            <i class="fa-solid fa-bars"></i> רשימת מדינות
         </button>
 
         <div id="map" class="h-full w-full"></div>
         
-        <!-- Map Legend -->
-        <div class="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 bg-slate-800/90 p-3 sm:p-4 rounded-lg border border-slate-600 z-[1000] shadow-xl backdrop-blur-sm max-w-[150px] sm:max-w-none">
+        <!-- Standard Map Legend -->
+        <div id="standardLegend" class="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 bg-slate-800/90 p-3 sm:p-4 rounded-lg border border-slate-600 z-[1000] shadow-xl backdrop-blur-sm transition-opacity duration-300">
             <h3 class="font-bold text-xs sm:text-sm mb-1 sm:mb-2 text-slate-200 border-b border-slate-700 pb-1">מקרא מפה</h3>
             <div class="flex flex-col gap-1.5 sm:gap-2 text-[10px] sm:text-xs">
                 <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-blue-500 inline-block flex-shrink-0"></span> <span>שליטה / חסות</span></div>
                 <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-red-600 inline-block flex-shrink-0"></span> <span>חסומה בהורמוז</span></div>
                 <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-amber-500 inline-block flex-shrink-0"></span> <span>סנקציות</span></div>
                 <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-purple-600 inline-block flex-shrink-0"></span> <span>היעד (סין)</span></div>
-                <div class="flex items-center gap-2 mt-1"><div class="w-3 sm:w-4 h-[2px] bg-red-500 border border-red-500 border-dashed flex-shrink-0"></div> <span>נתיב חסום</span></div>
+            </div>
+        </div>
+
+        <!-- Story Controller (Chess Mode) -->
+        <div id="storyController" class="hidden absolute bottom-6 left-1/2 transform -translate-x-1/2 w-[90%] max-w-3xl bg-slate-800/95 p-5 rounded-2xl border-2 border-emerald-500 shadow-[0_0_30px_rgba(16,185,129,0.3)] z-[2000] backdrop-blur-md">
+            <div class="flex justify-between items-start mb-2">
+                <h3 id="storyTitle" class="text-xl sm:text-2xl font-black text-emerald-400">סצנה 1: פתיחה מפתה</h3>
+                <span id="storyProgress" class="text-xs font-bold bg-slate-700 px-2 py-1 rounded text-slate-300">1 / 6</span>
+            </div>
+            <p id="storyText" class="text-sm sm:text-base text-slate-200 leading-relaxed mb-4 min-h-[3rem]"></p>
+            
+            <div class="flex justify-between items-center pt-3 border-t border-slate-700">
+                <button onclick="exitStoryMode()" class="text-slate-400 hover:text-red-400 text-sm font-bold transition-colors">
+                    <i class="fa-solid fa-sign-out-alt"></i> יציאה מהתסריט
+                </button>
+                <div class="flex gap-2">
+                    <button id="prevBtn" onclick="prevStep()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm font-bold disabled:opacity-50 transition-colors">
+                        הקודם
+                    </button>
+                    <button id="nextBtn" onclick="nextStep()" class="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded shadow-lg text-sm font-bold transition-colors">
+                        המהלך הבא <i class="fa-solid fa-chevron-left ml-1 text-xs"></i>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Leaflet JS -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     
     <script>
-        // Initialize Map (Dark Theme using CartoDB Dark Matter)
-        const map = L.map('map', {
-            center: [30, 50], // Center on Middle East/Asia
-            zoom: 3,
-            minZoom: 2,
-            maxBounds: [[-90, -180], [90, 180]]
-        });
+        // --- 1. Basic Setup & Data ---
+        const map = L.map('map', { center: [30, 50], zoom: 4, minZoom: 2, maxBounds: [[-90, -180], [90, 180]] });
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '&copy; OpenStreetMap & CARTO', subdomains: 'abcd', maxZoom: 20 }).addTo(map);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            subdomains: 'abcd',
-            maxZoom: 20
-        }).addTo(map);
+        // Layers management
+        const defaultLayerGroup = L.layerGroup().addTo(map);
+        const storyLayerGroup = L.layerGroup();
+        let isStoryMode = false;
+        let currentStep = 0;
 
-        // Data for the 10 oil countries + China
+        // Image Modal Logic
+        const imageModal = document.getElementById('imageModal');
+        function openImage() {
+            imageModal.classList.remove('hidden');
+            setTimeout(() => imageModal.classList.remove('opacity-0'), 10);
+        }
+        function closeImage() {
+            imageModal.classList.add('opacity-0');
+            setTimeout(() => imageModal.classList.add('hidden'), 300);
+        }
+
+        // --- 2. Standard Mode Content ---
         const oilCountries = [
-            { id: "us", name: "ארצות הברית", lat: 39.8283, lng: -98.5795, type: "control", color: "#3b82f6", icon: "fa-flag-usa", desc: "מייצרת לעצמה ושולטת במצב הגיאופוליטי. מפצה על חוסרים עולמיים באמצעות הגברת ייצוא ממפרץ מקסיקו." },
-            { id: "saudi", name: "סעודיה", lat: 23.8859, lng: 45.0792, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "נמצאת תחת החסות האמריקאית. צינורות עוקפים מסייעים לארה\"ב לפצות על חוסרים." },
-            { id: "venezuela", name: "ונצואלה", lat: 6.4238, lng: -66.5897, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "תחת שליטה אמריקאית. העתודות הגדולות בעולם מנוהלות לפי האינטרס של ארה\"ב." },
-            { id: "canada", name: "קנדה", lat: 56.1304, lng: -106.3468, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "יכולה לייצא את הנפט שלה אך ורק דרך ארצות הברית." },
-            { id: "uae", name: "איחוד האמירויות", lat: 23.4241, lng: 53.8478, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "תחת חסות אמריקאית. שותפה במערך הצינורות העוקפים." },
-            { id: "iran", name: "איראן", lat: 32.4279, lng: 53.6880, type: "blocked", color: "#dc2626", icon: "fa-ban", desc: "חסומה לחלוטין במצר הורמוז. נכנסה ל'מלכודת שחמט' וביזבזה את נשק ההרתעה שלה." },
-            { id: "iraq", name: "עיראק", lat: 33.2232, lng: 43.6793, type: "blocked", color: "#dc2626", icon: "fa-ban", desc: "חסומה במצר הורמוז, לא יכולה לשנע נפט לסין." },
-            { id: "kuwait", name: "כווית", lat: 29.3117, lng: 47.4818, type: "blocked", color: "#dc2626", icon: "fa-ban", desc: "חסומה במצר הורמוז בגלל המצור." },
-            { id: "russia", name: "רוסיה", lat: 61.5240, lng: 105.3188, type: "sanctioned", color: "#f59e0b", icon: "fa-snowflake", desc: "נמצאת תחת סנקציות כבדות ואין לה מספיק נפט כדי להציל ולספק את סין באופן מלא." },
-            { id: "libya", name: "לוב", lat: 26.3351, lng: 17.2283, type: "sanctioned", color: "#f59e0b", icon: "fa-fire", desc: "חוגגת בכאוס. המעט נפט שמופק זורם צפונה ונמכר במלואו לאירופה - לא רלוונטי לסין." },
-            { id: "china", name: "סין (היעד)", lat: 35.8617, lng: 104.1954, type: "target", color: "#9333ea", icon: "fa-crosshairs", desc: "קורבן ה'שחמט'. נותרה ללא גישה לנפט, תלויה לחלוטין באישור אמריקאי, שאיפותיה הגלובליות נבלמו." }
+            { id: "us", name: "ארה\"ב", lat: 39.8, lng: -98.5, type: "control", color: "#3b82f6", icon: "fa-flag-usa", desc: "מייצרת לעצמה ושולטת." },
+            { id: "saudi", name: "סעודיה", lat: 23.8, lng: 45.0, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "תחת חסות אמריקאית." },
+            { id: "venezuela", name: "ונצואלה", lat: 6.4, lng: -66.5, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "שליטה אמריקאית (OFAC)." },
+            { id: "canada", name: "קנדה", lat: 56.1, lng: -106.3, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "ייצוא דרך ארה\"ב בלבד." },
+            { id: "uae", name: "האמירויות", lat: 23.4, lng: 53.8, type: "control", color: "#3b82f6", icon: "fa-oil-well", desc: "חסות אמריקאית." },
+            { id: "iran", name: "איראן", lat: 32.4, lng: 53.6, type: "blocked", color: "#dc2626", icon: "fa-ban", desc: "חסומה בהורמוז." },
+            { id: "iraq", name: "עיראק", lat: 33.2, lng: 43.6, type: "blocked", color: "#dc2626", icon: "fa-ban", desc: "חסומה במצר." },
+            { id: "kuwait", name: "כווית", lat: 29.3, lng: 47.4, type: "blocked", color: "#dc2626", icon: "fa-ban", desc: "חסומה במצר." },
+            { id: "russia", name: "רוסיה", lat: 61.5, lng: 105.3, type: "sanctioned", color: "#f59e0b", icon: "fa-snowflake", desc: "תחת סנקציות כבדות." },
+            { id: "libya", name: "לוב", lat: 26.3, lng: 17.2, type: "sanctioned", color: "#f59e0b", icon: "fa-fire", desc: "כאוס, נפט לאירופה בלבד." },
+            { id: "china", name: "סין", lat: 35.8, lng: 104.1, type: "target", color: "#9333ea", icon: "fa-crosshairs", desc: "היעד לשחמט. תלויה בנפט." }
         ];
 
-        // Populate Sidebar list and map markers
         const listContainer = document.getElementById('country-list');
-
         oilCountries.forEach(country => {
-            // 1. Add to Sidebar
-            let badgeClass = "";
-            if(country.type === "control") badgeClass = "bg-blue-900 text-blue-300 border-blue-700";
-            if(country.type === "blocked") badgeClass = "bg-red-900 text-red-300 border-red-700";
-            if(country.type === "sanctioned") badgeClass = "bg-amber-900 text-amber-300 border-amber-700";
-            if(country.type === "target") badgeClass = "bg-purple-900 text-purple-300 border-purple-700";
-
             const listItem = document.createElement('li');
-            listItem.className = `p-3 rounded border bg-slate-800 border-slate-700 hover:bg-slate-700 transition cursor-pointer`;
-            listItem.innerHTML = `
-                <div class="flex justify-between items-center mb-1">
-                    <span class="font-bold text-slate-100"><i class="fa-solid ${country.icon} text-xs ml-1"></i> ${country.name}</span>
-                    <span class="text-[10px] px-2 py-0.5 rounded border ${badgeClass}">${country.type === 'control' ? 'שליטה' : country.type === 'blocked' ? 'חסום' : country.type === 'target' ? 'היעד' : 'לא רלוונטי'}</span>
-                </div>
-                <div class="text-xs text-slate-400">${country.desc}</div>
-            `;
+            listItem.className = `p-2 rounded border bg-slate-800 border-slate-700 hover:bg-slate-700 transition cursor-pointer flex justify-between`;
+            listItem.innerHTML = `<span class="font-bold text-slate-100"><i class="fa-solid ${country.icon} text-xs ml-1"></i> ${country.name}</span><span class="text-xs text-slate-400">${country.type}</span>`;
             listContainer.appendChild(listItem);
 
-            // 2. Add Map Marker
-            const customIcon = L.divIcon({
-                className: 'custom-icon',
-                html: `<div class="custom-marker ${country.type === 'target' || country.type === 'blocked' ? 'pulse-animation' : ''}" style="background-color: ${country.color}; width: 30px; height: 30px;">
-                        <i class="fa-solid ${country.icon}"></i>
-                       </div>`,
-                iconSize: [30, 30],
-                iconAnchor: [15, 15],
-                popupAnchor: [0, -15]
+            const iconHtml = `<div class="custom-marker" style="background-color: ${country.color}; width: 24px; height: 24px;"><i class="fa-solid ${country.icon} text-xs"></i></div>`;
+            const customIcon = L.divIcon({ className: 'custom-icon', html: iconHtml, iconSize: [24,24] });
+            const marker = L.marker([country.lat, country.lng], { icon: customIcon }).bindPopup(`<b>${country.name}</b><br>${country.desc}`);
+            defaultLayerGroup.addLayer(marker);
+
+            listItem.addEventListener('click', () => {
+                if(isStoryMode) exitStoryMode();
+                map.flyTo([country.lat, country.lng], 5);
+                setTimeout(() => marker.openPopup(), 1000);
+                if (window.innerWidth < 768) toggleSidebar();
             });
+        });
 
-            const marker = L.marker([country.lat, country.lng], { icon: customIcon }).addTo(map);
-            
-            marker.bindPopup(`
-                <div class="p-1">
-                    <h4 class="font-bold text-lg border-b border-slate-600 pb-1 mb-2 flex items-center gap-2" style="color: ${country.color};">
-                        <i class="fa-solid ${country.icon}"></i> ${country.name}
-                    </h4>
-                    <p class="text-sm m-0 text-slate-200 leading-tight">${country.desc}</p>
-                </div>
-            `);
-
-            // Sidebar click triggers map popup
-        listItem.addEventListener('click', () => {
-            map.flyTo([country.lat, country.lng], 4, { duration: 1.5 });
-            setTimeout(() => marker.openPopup(), 1500);
-            
-            // Close sidebar on mobile after clicking
-            if (window.innerWidth < 768 && !sidebar.classList.contains('translate-x-full')) {
-                toggleSidebar();
+        // --- 3. Sidebar Mobile Logic ---
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('overlay');
+        function toggleSidebar() {
+            const isClosed = sidebar.classList.contains('translate-x-full');
+            if (isClosed) {
+                sidebar.classList.remove('translate-x-full');
+                overlay.classList.remove('hidden');
+                setTimeout(() => overlay.classList.remove('opacity-0'), 10);
+            } else {
+                sidebar.classList.add('translate-x-full');
+                overlay.classList.add('opacity-0');
+                setTimeout(() => overlay.classList.add('hidden'), 300);
             }
-        });
-    });
-
-    // Mobile Sidebar Toggle Logic
-    const sidebar = document.getElementById('sidebar');
-    const openBtn = document.getElementById('openSidebar');
-    const closeBtn = document.getElementById('closeSidebar');
-    const overlay = document.getElementById('overlay');
-
-    function toggleSidebar() {
-        const isClosed = sidebar.classList.contains('translate-x-full');
-        if (isClosed) {
-            sidebar.classList.remove('translate-x-full');
-            overlay.classList.remove('hidden');
-            // Small delay to allow display:block to apply before changing opacity
-            setTimeout(() => overlay.classList.remove('opacity-0'), 10);
-        } else {
-            sidebar.classList.add('translate-x-full');
-            overlay.classList.add('opacity-0');
-            // Wait for transition to finish before hiding
-            setTimeout(() => overlay.classList.add('hidden'), 300);
         }
-        // Ensure map resizes correctly when layout changes
-        setTimeout(() => map.invalidateSize(), 300);
-    }
+        document.getElementById('openSidebar').addEventListener('click', toggleSidebar);
+        document.getElementById('closeSidebar').addEventListener('click', toggleSidebar);
+        overlay.addEventListener('click', toggleSidebar);
 
-    openBtn.addEventListener('click', toggleSidebar);
-    closeBtn.addEventListener('click', toggleSidebar);
-    overlay.addEventListener('click', toggleSidebar);
+        // --- 4. Story Mode (Chess Animation) ---
+        const storyData = [
+            {
+                title: "סצנה 1: פתיחה מפתה",
+                text: "איראן (הצד האדום) זורקת את ה'אס' שלה: חסימת מצר הורמוז. היא דורשת דמי חסות וחושבת שזה הצעד שיכריע את המערכה.",
+                execute: () => {
+                    map.flyTo([25, 55], 5, { duration: 1.5 });
+                    const iranPawn = L.divIcon({ className: 'chess-icon', html: `<div class="chess-piece red-piece pulse-fast bounce-animation"><i class="fa-solid fa-chess-pawn"></i></div>`, iconSize: [40, 40], iconAnchor: [20, 40] });
+                    const marker = L.marker([26.56, 56.25], { icon: iranPawn }).addTo(storyLayerGroup);
+                    marker.bindPopup("<div class='text-center p-2'><h3 class='text-red-500 font-bold'>איראן</h3><p>מעבר עולה 2 מיליון דולר,<br>התשלום ביואן בלבד!</p></div>").openPopup();
+                }
+            },
+            {
+                title: "סצנה 2: פסיכולוגיה הפוכה",
+                text: "במקום להילחץ, ארה\"ב מציבה מצור ימי כחול והרמטי מזרחית למצר. איראן נופלת למלכודת שחמט והספינות שלה כלואות.",
+                execute: () => {
+                    // Previous red piece
+                    L.marker([26.56, 56.25], { icon: L.divIcon({ className: 'chess-icon', html: `<div class="chess-piece red-piece"><i class="fa-solid fa-chess-pawn"></i></div>`, iconSize: [40, 40] }) }).addTo(storyLayerGroup);
+                    
+                    // US Blockade
+                    const wall = L.polyline([[23.5, 58.5], [26.0, 59.5]], { color: '#3b82f6', weight: 8, opacity: 0.9 }).addTo(storyLayerGroup);
+                    const usRook = L.divIcon({ className: 'chess-icon', html: `<div class="chess-piece blue-piece"><i class="fa-solid fa-chess-rook"></i></div>`, iconSize: [40, 40], iconAnchor: [20, 40] });
+                    const marker = L.marker([24.7, 59.0], { icon: usRook }).addTo(storyLayerGroup);
+                    marker.bindPopup("<div class='text-center p-2'><h3 class='text-blue-400 font-bold'>הצי האמריקאי</h3><p>אף אחד לא נכנס,<br>אף אחד לא יוצא.</p></div>").openPopup();
+                }
+            },
+            {
+                title: "סצנה 3: המלכה נכנסת לפעולה",
+                text: "ארה\"ב מפעילה את הנשק החזק ביותר - המלכה (OFAC). סנקציות כלכליות נופלות על הבנקים האיראניים וחונקות את המערכת.",
+                execute: () => {
+                    map.flyTo([30, 53], 5, { duration: 1 });
+                    const ofacQueen = L.divIcon({ className: 'chess-icon', html: `<div class="chess-piece blue-piece bounce-animation" style="font-size: 50px;"><i class="fa-solid fa-chess-queen"></i></div>`, iconSize: [60, 60], iconAnchor: [30, 60] });
+                    const marker = L.marker([32, 58], { icon: ofacQueen }).addTo(storyLayerGroup);
+                    marker.bindPopup("<div class='text-center p-2 font-bold'><h3 class='text-blue-400'>OFAC (משרד האוצר)</h3><p class='text-red-400'><i class='fa-solid fa-bolt'></i> סנקציות מופעלות!</p></div>").openPopup();
+                    
+                    // Lightning to Iran
+                    L.polyline([[32, 58], [35.6, 51.3]], { className: 'lightning-line' }).addTo(storyLayerGroup);
+                    L.circleMarker([35.6, 51.3], { radius: 15, color: 'red', fillColor: '#f00', fillOpacity: 0.5 }).addTo(storyLayerGroup).bindTooltip("בנקים באיראן נחסמו", {permanent: true, direction: 'left'});
+                }
+            },
+            {
+                title: "סצנה 4: שיתוק מועצת המנהלים",
+                text: "זום-אאוט למפת העולם: סין מגלה שכל 10 יצרניות הנפט הגדולות חסומות במנעול אדום, או נמצאות תחת דגל כחול של שליטה אמריקאית.",
+                execute: () => {
+                    map.flyTo([20, 10], 2, { duration: 2 });
+                    
+                    const lockIcon = L.divIcon({ html: `<div class="chess-piece red-piece" style="--pulse-color: 239,68,68;"><i class="fa-solid fa-lock"></i></div>`});
+                    const flagIcon = L.divIcon({ html: `<div class="chess-piece blue-piece pulse-animation" style="--pulse-color: 59,130,246;"><i class="fa-solid fa-flag"></i></div>`});
 
-    // Add Strait of Hormuz Marker & Blockade Lines
-    const hormuzLat = 26.5667;
-        const hormuzLng = 56.2500;
-        
-        const hormuzIcon = L.divIcon({
-            className: 'custom-icon',
-            html: `<div class="custom-marker pulse-animation bg-red-600" style="width: 40px; height: 40px; border: 3px solid #f87171;">
-                    <i class="fa-solid fa-lock"></i>
-                   </div>`,
-            iconSize: [40, 40],
-            iconAnchor: [20, 20]
-        });
+                    // Locks
+                    [[32.4, 53.6], [33.2, 43.6], [29.3, 47.4], [61.5, 105.3]].forEach(coords => L.marker(coords, {icon: lockIcon}).addTo(storyLayerGroup));
+                    // Flags
+                    [[39.8, -98.5], [23.8, 45.0], [6.4, -66.5], [56.1, -106.3], [23.4, 53.8]].forEach(coords => L.marker(coords, {icon: flagIcon}).addTo(storyLayerGroup));
+                }
+            },
+            {
+                title: "סצנה 5: ההגנה האמריקאית (נתיבים עוקפים)",
+                text: "בזמן שהאויב חסום, ארה\"ב ובעלות בריתה מפצות על המחסור בעזרת צינורות עוקפי הורמוז והגברת שאיבה ממפרץ מקסיקו.",
+                execute: () => {
+                    map.flyTo([25, 20], 3, { duration: 1.5 });
+                    // Bypass from Saudi/UAE towards Europe
+                    const bypassLine = L.polyline([[23.8, 45.0], [30, 32], [35, 15], [45, 5]], { color: '#10b981', weight: 4, dashArray: '10, 10' }).addTo(storyLayerGroup);
+                    // US Gulf to Europe
+                    const usGulfLine = L.polyline([[25, -90], [40, -40], [45, 5]], { color: '#10b981', weight: 4, dashArray: '10, 10' }).addTo(storyLayerGroup);
+                    
+                    const pumpIcon = L.divIcon({ html: `<div class="chess-piece blue-piece"><i class="fa-solid fa-gas-pump"></i></div>` });
+                    L.marker([23.8, 45.0], {icon: pumpIcon}).addTo(storyLayerGroup).bindTooltip("צינורות עוקפים - ינבוע", {permanent: true}).openTooltip();
+                    L.marker([25, -90], {icon: pumpIcon}).addTo(storyLayerGroup).bindTooltip("מפרץ מקסיקו", {permanent: true}).openTooltip();
+                }
+            },
+            {
+                title: "סצנה 6: שחמט לסין",
+                text: "טראמפ מעביר מסר לשי ג'ינפינג: 'חלומות על הגמוניה לא עובדים בלי נפט, והנפט אצלי.' שחמט גיאופוליטי מושלם.",
+                execute: () => {
+                    map.flyTo([40, 90], 3, { duration: 2 });
+                    
+                    const blueKing = L.divIcon({ html: `<div class="chess-piece blue-piece" style="font-size: 60px;"><i class="fa-solid fa-chess-king"></i><br><span class="text-sm font-bold text-blue-300">ארה"ב</span></div>`, iconSize: [80, 80] });
+                    const redKing = L.divIcon({ html: `<div class="chess-piece red-piece bounce-animation" style="font-size: 60px; filter: grayscale(0.5);"><i class="fa-solid fa-chess-king"></i><br><span class="text-sm font-bold text-red-300">סין</span></div>`, iconSize: [80, 80] });
+                    
+                    L.marker([39.8, -98.5], {icon: blueKing}).addTo(storyLayerGroup);
+                    L.marker([35.8, 104.1], {icon: redKing}).addTo(storyLayerGroup);
+                    
+                    // Attack line
+                    L.polyline([[39.8, -98.5], [60, 0], [35.8, 104.1]], { color: '#ef4444', weight: 3, dashArray: '5,15' }).addTo(storyLayerGroup);
 
-        const hormuzMarker = L.marker([hormuzLat, hormuzLng], { icon: hormuzIcon, zIndexOffset: 1000 }).addTo(map);
-        hormuzMarker.bindPopup(`
-            <div class="p-1">
-                <h4 class="font-bold text-red-400 text-lg border-b border-slate-600 pb-1 mb-2"><i class="fa-solid fa-lock"></i> מצר הורמוז</h4>
-                <p class="text-sm m-0">המלכודת: איראן חשבה שזה הקלף שלה וסגרה את המצר. ארה"ב הציבה מצור הרמטי מזרחית להורמוז, כלאה את הנפט האיראני, העיראקי והכוויתי בפנים, ומנעה ממנו להגיע לסין.</p>
-            </div>
-        `);
-
-        // Draw Trade Routes (Flow Lines)
-        
-        // 1. Blocked route to China
-        const routeToChina = [
-            [hormuzLat, hormuzLng],
-            [15, 65], // Arabian Sea
-            [5, 80],  // South of India
-            [-5, 105], // Sunda Strait / Malacca
-            [20, 115], // South China Sea
-            [30, 120]  // East China Sea
+                    // Show Checkmate overlay
+                    setTimeout(() => {
+                        document.getElementById('checkmate-overlay').classList.add('show');
+                    }, 1500);
+                }
+            }
         ];
 
-        L.polyline(routeToChina, {
-            color: '#ef4444',
-            weight: 3,
-            dashArray: '10, 10',
-            opacity: 0.8
-        }).addTo(map).bindPopup("<b>נתיב נפט חסום</b><br>כתוצאה מסגירת מצר הורמוז ומהלך ה-OFAC האמריקאי, קו החיים האנרגטי של סין נחתך.");
+        function toggleStoryMode() {
+            if (!isStoryMode) {
+                // Enter Story Mode
+                isStoryMode = true;
+                if (!sidebar.classList.contains('translate-x-full')) toggleSidebar(); // Close sidebar if open
+                
+                document.getElementById('map').classList.add('map-chess-mode');
+                document.getElementById('standardLegend').classList.add('hidden');
+                document.getElementById('storyController').classList.remove('hidden');
+                document.getElementById('startStoryBtn').classList.add('hidden');
+                
+                map.removeLayer(defaultLayerGroup);
+                storyLayerGroup.addTo(map);
+                
+                currentStep = 0;
+                renderStep();
+            }
+        }
 
-        // Draw "US Blockade Wall" east of Hormuz
-        const blockadeWall = [
-            [24.5, 57.5], // Gulf of Oman South
-            [26.5, 58.5]  // Gulf of Oman North
-        ];
-        L.polyline(blockadeWall, {
-            color: '#3b82f6',
-            weight: 6,
-            opacity: 0.9
-        }).addTo(map).bindPopup("<b>המצור האמריקאי</b><br>ארה\"ב משכה את איראן לחסום, ואז יצרה חסימה משלה הרחק מהישג ידם של האיראנים.");
+        function exitStoryMode() {
+            isStoryMode = false;
+            document.getElementById('map').classList.remove('map-chess-mode');
+            document.getElementById('standardLegend').classList.remove('hidden');
+            document.getElementById('storyController').classList.add('hidden');
+            document.getElementById('startStoryBtn').classList.remove('hidden');
+            document.getElementById('checkmate-overlay').classList.remove('show');
+            
+            storyLayerGroup.clearLayers();
+            map.removeLayer(storyLayerGroup);
+            defaultLayerGroup.addTo(map);
+            
+            map.flyTo([30, 50], 4);
+        }
 
-        // 2. Alternative route (US / Saudi making up for it - abstract line going to Europe/World)
-        const usGulf = [25.0, -90.0];
-        const toEurope = [45.0, -10.0];
-        
-        L.polyline([usGulf, toEurope], {
-            color: '#10b981', // emerald
-            weight: 2,
-            dashArray: '5, 5',
-            opacity: 0.6
-        }).addTo(map).bindPopup("<b>ייצוא מחליף</b><br>ארה\"ב מגבירה ייצוא ממפרץ מקסיקו כדי לייצב את מחירי העולם.");
+        function renderStep() {
+            storyLayerGroup.clearLayers();
+            document.getElementById('checkmate-overlay').classList.remove('show');
+            
+            const step = storyData[currentStep];
+            document.getElementById('storyTitle').innerText = step.title;
+            document.getElementById('storyText').innerHTML = step.text;
+            document.getElementById('storyProgress').innerText = `${currentStep + 1} / ${storyData.length}`;
+            
+            document.getElementById('prevBtn').disabled = (currentStep === 0);
+            
+            const nextBtn = document.getElementById('nextBtn');
+            if (currentStep === storyData.length - 1) {
+                nextBtn.innerHTML = 'סיום התסריט <i class="fa-solid fa-flag-checkered ml-1 text-xs"></i>';
+                nextBtn.classList.replace('bg-emerald-600', 'bg-blue-600');
+                nextBtn.classList.replace('hover:bg-emerald-500', 'hover:bg-blue-500');
+            } else {
+                nextBtn.innerHTML = 'המהלך הבא <i class="fa-solid fa-chevron-left ml-1 text-xs"></i>';
+                nextBtn.classList.replace('bg-blue-600', 'bg-emerald-600');
+                nextBtn.classList.replace('hover:bg-blue-500', 'hover:bg-emerald-500');
+            }
+
+            step.execute();
+        }
+
+        function nextStep() {
+            if (currentStep < storyData.length - 1) {
+                currentStep++;
+                renderStep();
+            } else {
+                exitStoryMode();
+            }
+        }
+
+        function prevStep() {
+            if (currentStep > 0) {
+                currentStep--;
+                renderStep();
+            }
+        }
 
     </script>
 </body>
